@@ -13,105 +13,54 @@ solo se guardan en el móvil de cada familia; el servidor de avisos solo conoce 
 
 ## Cómo funciona
 
+La web de Escuelas Católicas solo acepta conexiones desde España, así que la descarga la hace un pequeño
+**robot en el Mac** de casa. GitHub solo guarda y publica la web.
+
 ```
-juegosdeportivos.ecmadrid.org  ──(cada 20 min)──▶  GitHub Actions  ──▶  docs/data/*.json  ──▶  GitHub Pages (la app)
-   (datos públicos)                                  │
+juegosdeportivos.ecmadrid.org ──(cada 20 min)──▶ robot en el Mac ──▶ GitHub (docs/data) ──▶ GitHub Pages (la app)
+                                                     │
                                                      └─ si hay resultados nuevos ──▶ avisos (web push)
-                                                                                      ▲
-                                    Cloudflare Worker (guarda quién quiere avisos de qué equipo)
 ```
 
 - `scripts/update.mjs` lee las mismas llamadas públicas que usa la página de Resultados de ECM
-  (sin iniciar sesión): deportes › categorías › grupos › jornadas y clasificación oficial.
-  Cada 20 minutos repasa la jornada anterior, la actual y la siguiente de cada grupo (≈110 peticiones),
-  y una vez al día de madrugada recorre la temporada entera.
-- `docs/` es la app (HTML, CSS y JS sin dependencias). `docs/data/` lo genera el robot.
-- `worker/worker.js` guarda las suscripciones a avisos (Cloudflare, gratis).
+  (deportes › categorías › grupos › jornadas y clasificación oficial). Cada 20 minutos repasa la jornada anterior,
+  la actual y la siguiente de cada grupo, y una vez al día recorre la temporada entera.
+- `robot/` lo instala en el Mac (`~/JuegosECM`), con su propio Node, y sube a GitHub solo los ficheros que cambian.
+  Se actualiza solo una vez al día con el código de este repositorio.
+- `.github/workflows/publicar.yml` publica `docs/` en GitHub Pages cada vez que llegan datos nuevos.
+- `worker/worker.js` guarda quién quiere avisos y de qué equipo (Cloudflare, gratis).
 
-Todo es gratuito: GitHub Actions es ilimitado en repositorios **públicos** y Cloudflare Workers da 100.000 peticiones diarias.
+**Importante:** solo se actualiza mientras el Mac está encendido, con sesión iniciada y con internet.
+Para que no se duerma enchufado: Ajustes del Sistema › Batería › Opciones › «Evitar el reposo automático con el adaptador de corriente».
 
----
+## Instalar el robot en el Mac
 
-## Puesta en marcha (unos 30 minutos, solo una vez)
+1. Crea un token: <https://github.com/settings/personal-access-tokens/new>
+   - Nombre: `robot juegos-ecm`. Caducidad: 1 año.
+   - *Repository access* › **Only select repositories** › `juegos-ecm`.
+   - *Permissions* › *Repository permissions* › **Contents: Read and write**.
+   - **Generate token** y cópialo.
+2. Abre **Terminal** y pega:
+   ```
+   curl -fsSL https://raw.githubusercontent.com/CacharronGuillermo/juegos-ecm/main/robot/instalar.sh | bash
+   ```
+3. Cuando lo pida, pega el token y pulsa Intro.
 
-### 1. Sube el proyecto a GitHub
+Para ver lo que hace: `tail -f ~/JuegosECM/robot.log`.
 
-1. Crea una cuenta en <https://github.com> si no tienes.
-2. Arriba a la derecha, **+ › New repository**. Nombre: `juegos-ecm`. Marca **Public**. Pulsa **Create repository**.
-3. En la página del repositorio vacío, pulsa **uploading an existing file** y arrastra **todo el contenido** de la carpeta
-   `juegos-ecm` (no la carpeta en sí). Pulsa **Commit changes**.
-   > En Mac, la carpeta `.github` está oculta en el Finder. Pulsa **Cmd + Mayús + .** para verla y arrástrala también.
-   > Sin ella el robot no funciona. Si prefieres, usa GitHub Desktop.
+## Avisos
 
-### 2. Permisos del robot y publicación
+1. Abre `https://cacharronguillermo.github.io/juegos-ecm/setup.html` y pulsa **Generar claves**.
+2. Cloudflare (gratis): crea un KV `juegos-ecm-subs` y un Worker `juegos-ecm-avisos` con el código de `worker/worker.js`,
+   enlaza el KV como `SUBS`, añade el secreto `ADMIN_TOKEN` y la variable `ALLOWED_ORIGIN = https://cacharronguillermo.github.io`.
+3. Rellena en `~/JuegosECM/config.env` del Mac: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=mailto:tu@correo`,
+   `SUBS_URL` (dirección del Worker) y `ADMIN_TOKEN`.
+4. En `docs/config.js` del repositorio pon `vapidPublicKey` y `subsUrl`.
 
-1. En el repositorio: **Settings › Actions › General**. Abajo, en *Workflow permissions*, elige **Read and write permissions** y guarda.
-2. **Settings › Pages**. En *Source* elige **GitHub Actions**.
+## Compártela
 
-### 3. Primera descarga de datos
-
-1. Pestaña **Actions** › *Actualizar resultados* › **Run workflow**. Escribe `full` y pulsa el botón verde.
-2. Tarda 2–4 minutos. Al terminar, la app queda en:
-   **`https://TU-USUARIO.github.io/juegos-ecm/`**
-
-Ábrela en el móvil, añade a tu hijo y comprueba que salen sus partidos. Desde ahora se actualiza sola cada 20 minutos,
-de 7:00 a 0:00.
-
-> Si el paso falla con errores de conexión, puede que la web de ECM no acepte peticiones desde los servidores de GitHub.
-> En ese caso escríbeme y lo movemos a otro sitio (por ejemplo, un Worker de Cloudflare que haga también la descarga).
-
-### 4. Avisos
-
-**4a. Claves.** Abre `https://TU-USUARIO.github.io/juegos-ecm/setup.html` en el ordenador y pulsa **Generar claves**.
-Deja la pestaña abierta: vas a copiar tres valores. Se generan en tu navegador y no se envían a ningún sitio.
-
-**4b. Cloudflare (guarda las suscripciones).**
-
-1. Crea una cuenta gratuita en <https://dash.cloudflare.com>.
-2. **Storage & Databases › KV › Create**. Nombre: `juegos-ecm-subs`.
-3. **Workers & Pages › Create › Create Worker**. Nombre: `juegos-ecm-avisos`. Pulsa **Deploy**.
-4. **Edit code**: borra lo que hay, pega el contenido de `worker/worker.js` y pulsa **Deploy**.
-5. En el Worker, **Settings › Bindings › Add › KV namespace**. *Variable name*: `SUBS`. Elige `juegos-ecm-subs`.
-6. **Settings › Variables and Secrets › Add**:
-   - Tipo *Secret*, nombre `ADMIN_TOKEN`, valor: el **ADMIN_TOKEN** de setup.html.
-   - Tipo *Text*, nombre `ALLOWED_ORIGIN`, valor: `https://TU-USUARIO.github.io`.
-7. Copia la dirección del Worker, por ejemplo `https://juegos-ecm-avisos.TU-CUENTA.workers.dev`.
-   Si la abres en el navegador debe responder `{"ok":true,...}`.
-
-**4c. Secretos en GitHub.** En el repositorio: **Settings › Secrets and variables › Actions**.
-
-- Pestaña *Secrets* › **New repository secret**, uno por uno:
-  - `VAPID_PUBLIC_KEY` → la clave pública de setup.html
-  - `VAPID_PRIVATE_KEY` → la clave privada de setup.html
-  - `ADMIN_TOKEN` → el mismo ADMIN_TOKEN que pusiste en Cloudflare
-  - `VAPID_SUBJECT` → `mailto:` y tu correo, por ejemplo `mailto:guillermo@ejemplo.com`
-- Pestaña *Variables* › **New repository variable**:
-  - `SUBS_URL` → la dirección del Worker (sin `/` al final)
-
-**4d. Configura la app.** En GitHub abre `docs/config.js`, pulsa el lápiz y rellena:
-
-```js
-vapidPublicKey: 'la clave pública de setup.html',
-subsUrl: 'https://juegos-ecm-avisos.TU-CUENTA.workers.dev',
-```
-
-Pulsa **Commit changes**. El robot vuelve a publicar la app en un par de minutos.
-
-**4e. Prueba.** En el iPhone:
-
-1. Abre la app en Safari.
-2. Toca *Compartir › Añadir a pantalla de inicio* y ábrela **desde el icono**.
-3. Ve a *Ajustes › Activar avisos* y acepta.
-4. Toca *Probar un aviso*.
-
-El primer resultado real llegará en el siguiente repaso (cada 20 minutos).
-
-### 5. Compártela
-
-Texto sugerido para el grupo de WhatsApp:
-
-> Os paso una app para ver resultados, horarios y clasificaciones de los Juegos Deportivos (vale para iPhone y Android, no hay que instalar nada raro):
-> https://TU-USUARIO.github.io/juegos-ecm/
+> Os paso una app para ver resultados, horarios y clasificaciones de los Juegos Deportivos (iPhone y Android, no hay que instalar nada raro):
+> https://cacharronguillermo.github.io/juegos-ecm/
 > 1. Ábrela en Safari (iPhone) o Chrome (Android).
 > 2. iPhone: botón Compartir › «Añadir a pantalla de inicio». Android: «Instalar».
 > 3. Ábrela desde el icono y añade a tus hijos: nombre, deporte, categoría y colegio.
