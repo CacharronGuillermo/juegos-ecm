@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Claves para los avisos · Juegos ECM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="app.css">
+<style>
+  main{padding-top:24px}
+  .k{display:grid;gap:6px;margin:14px 0}
+  .k label{font-weight:700}
+  .k textarea{width:100%;min-height:74px;padding:10px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font:14px/1.35 ui-monospace,Menlo,monospace;resize:vertical}
+  .k .fila{display:flex;gap:8px;align-items:center}
+  .k .sub b{color:var(--loss)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Claves para los avisos</h1>
+  <p>Esta página es solo para quien administra la app. Genera las claves aquí mismo, en tu navegador, y no las envía a ningún sitio. Hazlo <b>una sola vez</b>: si las cambias después, todas las familias tendrán que volver a activar los avisos.</p>
+  <button class="btn" id="generar">Generar claves</button>
+  <div id="salida" hidden>
+    <div class="k"><label>1 · VAPID_PUBLIC_KEY</label>
+      <textarea readonly id="pub"></textarea>
+      <div class="sub">Va en <code>docs/config.js</code> (vapidPublicKey) y también como secreto en GitHub.</div>
+      <div class="fila"><button class="btn sec" data-copiar="pub">Copiar</button></div></div>
+    <div class="k"><label>2 · VAPID_PRIVATE_KEY</label>
+      <textarea readonly id="priv"></textarea>
+      <div class="sub"><b>Privada.</b> Solo como secreto en GitHub. No la pongas en ningún fichero.</div>
+      <div class="fila"><button class="btn sec" data-copiar="priv">Copiar</button></div></div>
+    <div class="k"><label>3 · ADMIN_TOKEN</label>
+      <textarea readonly id="tok"></textarea>
+      <div class="sub"><b>Privada.</b> Como secreto en GitHub y como secreto del Worker de Cloudflare (el mismo valor en los dos).</div>
+      <div class="fila"><button class="btn sec" data-copiar="tok">Copiar</button></div></div>
+  </div>
+</main>
+<script>
+{
+  const b64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  document.getElementById('generar').addEventListener('click', async () => {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    document.getElementById('pub').value = b64u(await crypto.subtle.exportKey('raw', kp.publicKey));
+    document.getElementById('priv').value = (await crypto.subtle.exportKey('jwk', kp.privateKey)).d;
+    document.getElementById('tok').value = b64u(crypto.getRandomValues(new Uint8Array(32)));
+    document.getElementById('salida').hidden = false;
+  });
+  document.addEventListener('click', async (e) => {
+    const id = e.target.dataset?.copiar;
+    if (!id) return;
+    const t = document.getElementById(id); t.select();
+    try { await navigator.clipboard.writeText(t.value); e.target.textContent = 'Copiado'; } catch { document.execCommand('copy'); e.target.textContent = 'Copiado'; }
+    setTimeout(() => (e.target.textContent = 'Copiar'), 1500);
+  });
+}
+</script>
+</body>
+</html>

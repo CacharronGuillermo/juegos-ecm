@@ -1,0 +1,14 @@
+{
+  "name": "juegos-ecm",
+  "private": true,
+  "type": "module",
+  "description": "Resultados y clasificaciones de los Juegos Deportivos de Escuelas Católicas de Madrid, como web app para familias",
+  "scripts": {
+    "update": "node scripts/update.mjs",
+    "test": "node test/run.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}

@@ -1,0 +1,86 @@
+name: Actualizar resultados
+
+on:
+  schedule:
+    # Cada 20 minutos de 7:00 a 0:00 (hora de Madrid en invierno; GitHub usa UTC)
+    - cron: '*/20 6-23 * * *'
+    # Repaso completo de madrugada
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'auto, light o full'
+        default: 'auto'
+  push:
+    branches: [main]
+    paths: ['docs/**', '!docs/data/**', 'scripts/**', '.github/workflows/**']
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: actualizar
+  cancel-in-progress: false
+
+jobs:
+  actualizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Descargar datos y enviar avisos
+        id: datos
+        run: node scripts/update.mjs
+        env:
+          MODE: ${{ github.event.schedule == '17 3 * * *' && 'full' || inputs.modo || 'auto' }}
+          VAPID_PUBLIC_KEY: ${{ secrets.VAPID_PUBLIC_KEY }}
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          SUBS_URL: ${{ vars.SUBS_URL }}
+
+      - name: Guardar datos en el repositorio
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/data
+          if git diff --cached --quiet; then
+            echo "Sin cambios en los datos"
+          else
+            git commit -m "Datos $(TZ=Europe/Madrid date '+%d/%m %H:%M')"
+            git pull --rebase --autostash
+            git push
+          fi
+
+      - name: Preparar publicación
+        if: steps.datos.outputs.cambios != '0' || github.event_name != 'schedule'
+        uses: actions/configure-pages@v5
+
+      - name: Imagen de vista previa con dirección completa (para WhatsApp)
+        if: steps.datos.outputs.cambios != '0' || github.event_name != 'schedule'
+        run: |
+          BASE="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}"
+          sed -i "s#content=\"icons/og.png\"#content=\"$BASE/icons/og.png\"#" docs/index.html
+
+      - if: steps.datos.outputs.cambios != '0' || github.event_name != 'schedule'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - name: Publicar en GitHub Pages
+        id: publicar
+        if: steps.datos.outputs.cambios != '0' || github.event_name != 'schedule'
+        uses: actions/deploy-pages@v4

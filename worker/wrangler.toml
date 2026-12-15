@@ -1,0 +1,13 @@
+# Solo si prefieres desplegar con la línea de comandos (npx wrangler deploy).
+# Si lo haces desde el panel de Cloudflare, este fichero no hace falta.
+name = "juegos-ecm-avisos"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[[kv_namespaces]]
+binding = "SUBS"
+id = "PON_AQUI_EL_ID_DEL_KV"
+
+# El secreto ADMIN_TOKEN se añade con: npx wrangler secret put ADMIN_TOKEN
+# [vars]
+# ALLOWED_ORIGIN = "https://tuusuario.github.io"
